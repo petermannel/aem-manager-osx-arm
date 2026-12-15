@@ -15,6 +15,8 @@ final class InstanceStore: ObservableObject {
     @Published private(set) var instances: [AEMInstance]
     /// Increases whenever the status of an instance changed.
     @Published private(set) var statusRevision = 0
+    /// Set when the instance list could not be written; the UI tells the user.
+    @Published private(set) var saveError: String?
 
     let fileURL: URL
 
@@ -48,8 +50,19 @@ final class InstanceStore: ObservableObject {
         return instance
     }
 
+    /// True while a JVM this app started for the instance is still alive.
+    func isProcessRunning(id: String) -> Bool {
+        guard let instance = instance(id: id) else { return false }
+        return AemActions.isProcessRunning(instance)
+    }
+
+    /// Removes the instance. A JVM this app started for it is stopped first,
+    /// because once the instance is gone nothing in the app could stop it.
     func delete(id: String) {
-        guard instances.contains(where: { $0.id == id }) else { return }
+        guard let instance = instance(id: id) else { return }
+        if AemActions.isProcessRunning(instance) {
+            AemActions.stopInstance(instance)
+        }
         instances.removeAll { $0.id == id }
         save()
     }
@@ -68,7 +81,15 @@ final class InstanceStore: ObservableObject {
         statusRevision += 1
     }
 
+    func clearSaveError() {
+        saveError = nil
+    }
+
     private func save() {
-        AEMInstance.save(instances, to: fileURL)
+        if AEMInstance.save(instances, to: fileURL) {
+            saveError = nil
+        } else {
+            saveError = "Your changes could not be saved to \(fileURL.path). They are kept until AEM Manager quits."
+        }
     }
 }

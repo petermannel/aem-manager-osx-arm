@@ -65,3 +65,22 @@ import AppKit
     check(OpenTarget.finder.menuTitle == "Show in Finder", "Finder entry reads 'Show in Finder'", OpenTarget.finder.menuTitle)
     check(OpenTarget.crx.menuTitle == "Open CRX" && OpenTarget.errorLog.menuTitle == "Open Error Log", "other entries start with 'Open'")
 }
+
+/// AppKit may run an image's drawing handler on any thread; that must not trap.
+@MainActor func runOffMainDrawingTests() async {
+    section("Menu bar: icons can be drawn off the main thread")
+    let i = AEMInstance(); i.icon = "Number 4"; i.status = .running
+    let icon = InstanceIcons.getIcon(instance: i)
+    let dot = InstanceIcons.statusDot(.starting_Stopping)
+    let images = UncheckedImages(icon: icon, dot: dot)
+    let rendered = await Task.detached {
+        var r1 = NSRect(origin: .zero, size: images.icon.size)
+        var r2 = NSRect(origin: .zero, size: images.dot.size)
+        return pthread_main_np() == 0
+            && images.icon.cgImage(forProposedRect: &r1, context: nil, hints: nil) != nil
+            && images.dot.cgImage(forProposedRect: &r2, context: nil, hints: nil) != nil
+    }.value
+    check(rendered, "icon and status dot render on a background thread")
+}
+
+struct UncheckedImages: @unchecked Sendable { let icon: NSImage; let dot: NSImage }

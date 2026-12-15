@@ -57,4 +57,24 @@ import Foundation
     // A second store on the same file sees what the first saved
     _ = store.upsert(draft)
     check(InstanceStore(fileURL: file).instances.map(\.name) == ["author"], "store loads the saved file")
+    check(store.saveError == nil, "successful saves report no error")
+
+    // A save that fails must be reported, not only logged
+    let unwritable = InstanceStore(fileURL: URL(fileURLWithPath: dir + "/no-such-dir/.aeminstances.bin"))
+    check(unwritable.upsert(draft) != nil && unwritable.saveError != nil, "failed save is reported in saveError")
+    unwritable.clearSaveError()
+    check(unwritable.saveError == nil, "clearSaveError resets it")
+
+    // Deleting an instance whose JVM this app started stops that JVM (otherwise nothing could stop it)
+    let out = base + "/jar/store-delete.out"
+    for suffix in ["", ".done", ".shutdownhook"] { try? FileManager.default.removeItem(atPath: out + suffix) }
+    var running = draft
+    running.name = "to-delete"; running.javaExecutable = "/usr/bin/java"
+    running.customJVMArgsActive = true; running.customJVMArgs = "-Dout=\(out) -Dsleep=60000"
+    guard let victim = store.upsert(running) else { return check(false, "running instance added") }
+    check(AemActions.startInstance(victim) == nil, "JVM for the instance to delete started")
+    _ = await waitFor(10) { FileManager.default.fileExists(atPath: out + ".done") }
+    check(store.isProcessRunning(id: victim.id), "store reports the running JVM")
+    store.delete(id: victim.id)
+    check(await waitFor(15) { !AemActions.isProcessRunning(victim) }, "deleting stops the instance's JVM")
 }

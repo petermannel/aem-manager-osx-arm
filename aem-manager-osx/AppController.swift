@@ -54,6 +54,22 @@ final class AppController: NSObject, ObservableObject, InstanceMenuDelegate {
         }
         syncStatusItems()
         refreshToolbar()
+        reportSaveError()
+    }
+
+    /// Tells the user when the instance list could not be written.
+    private func reportSaveError() {
+        guard let message = store.saveError else { return }
+        store.clearSaveError()
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Instances could not be saved"
+        alert.informativeText = message
+        if let window = mainWindow, window.isVisible {
+            alert.beginSheetModal(for: window)
+        } else {
+            alert.runModal()
+        }
     }
 
     /// Enables the toolbar items for the current selection and status.
@@ -198,7 +214,9 @@ final class AppController: NSObject, ObservableObject, InstanceMenuDelegate {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = "Delete \"\(instance.name)\"?"
-        alert.informativeText = "This cannot be undone."
+        alert.informativeText = store.isProcessRunning(id: instance.id)
+            ? "The instance is running and will be stopped. This cannot be undone."
+            : "This cannot be undone."
         let delete = alert.addButton(withTitle: "Delete")
         if #available(macOS 11.0, *) { delete.hasDestructiveAction = true }
         alert.addButton(withTitle: "Cancel")

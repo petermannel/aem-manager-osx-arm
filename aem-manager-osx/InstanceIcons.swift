@@ -14,10 +14,10 @@ import Cocoa
 @MainActor
 enum InstanceIcons {
 
-    static let menuBarIconSize = NSSize(width: 24, height: 18)
-    static let statusDotSize = NSSize(width: 10, height: 10)
+    nonisolated static let menuBarIconSize = NSSize(width: 24, height: 18)
+    nonisolated static let statusDotSize = NSSize(width: 10, height: 10)
 
-    static func statusColor(_ status: BundleStatus) -> NSColor {
+    nonisolated static func statusColor(_ status: BundleStatus) -> NSColor {
         switch status {
         case .running: return .systemGreen
         case .starting_Stopping: return .systemOrange
@@ -31,8 +31,15 @@ enum InstanceIcons {
     }
 
     static func getIcon(instance: AEMInstance) -> NSImage {
-        let color = statusColor(instance.status)
-        let number = String(iconNumber(instance))
+        let image = menuBarIcon(status: instance.status, number: iconNumber(instance))
+        image.accessibilityDescription = "\(instance.name): \(instance.status.rawValue)"
+        return image
+    }
+
+    /// Built from plain values only: AppKit may call the drawing handler on any thread.
+    nonisolated static func menuBarIcon(status: BundleStatus, number iconNumber: Int) -> NSImage {
+        let color = statusColor(status)
+        let number = String(iconNumber)
         let cube = NSImage(systemSymbolName: "cube.fill", accessibilityDescription: nil)
             ?? NSImage(systemSymbolName: "cube", accessibilityDescription: nil)
 
@@ -63,12 +70,11 @@ enum InstanceIcons {
             return true
         }
         image.isTemplate = false
-        image.accessibilityDescription = "\(instance.name): \(instance.status.rawValue)"
         return image
     }
 
     /// A filled circle in the status color, for menu and list rows.
-    static func statusDot(_ status: BundleStatus) -> NSImage {
+    nonisolated static func statusDot(_ status: BundleStatus) -> NSImage {
         let color = statusColor(status)
         let image = NSImage(size: statusDotSize, flipped: false) { rect in
             color.setFill()
@@ -80,7 +86,7 @@ enum InstanceIcons {
     }
 
     /// Draws a template symbol in the given color.
-    private static func tint(_ symbol: NSImage, with color: NSColor) -> NSImage {
+    nonisolated private static func tint(_ symbol: NSImage, with color: NSColor) -> NSImage {
         let size = symbol.size
         return NSImage(size: size, flipped: false) { rect in
             symbol.draw(in: rect)

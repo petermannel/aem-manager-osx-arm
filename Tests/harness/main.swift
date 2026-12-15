@@ -361,6 +361,7 @@ runDraftTests()
 await runStoreTests()
 runIconTests()
 runOpenTargetTests()
+await runOffMainDrawingTests()
 
 print("\nRESULT: \(passed) passed, \(failed) failed")
 exit(failed == 0 ? 0 : 1)
