@@ -12,7 +12,8 @@ import Foundation
 import Cocoa
 
 
-protocol InstanceMenuDelegate  {
+@MainActor
+protocol InstanceMenuDelegate {
     
     func deleteInstance(_ instance: AEMInstanceSupplier)
     func newInstance()
@@ -35,6 +36,7 @@ protocol InstanceMenuDelegate  {
 // Represents the Instances-Menu. It is also used for the context-menu. Therefore I had to introduce the abstraction AEMInstanceSupplier
 // that supplies the AEM-Instance in question to support all those cases.
 // The status-bar item's menus inherit from this class. See StatusBarInstanceMenu below
+@MainActor
 class InstanceMenu : NSMenu {
     internal let instance: AEMInstanceSupplier
     internal let target: InstanceMenuDelegate!
@@ -107,6 +109,7 @@ class InstanceMenu : NSMenu {
 
 
 
+@MainActor
 class StatusBarInstanceMenu : InstanceMenu {
     
     internal var statusMenuItem:NSMenuItem?
@@ -146,7 +149,8 @@ class StatusBarInstanceMenu : InstanceMenu {
         return StatusBarInstanceMenu.getStatusText(instance: self.instance())
     }
     
-    static func getStatusText(instance:AEMInstance!) -> String {
+    static func getStatusText(instance: AEMInstance?) -> String {
+        guard let instance = instance else { return "" }
         return "\(instance.name) (\(instance.status.rawValue))"
     }
     
@@ -155,6 +159,7 @@ class StatusBarInstanceMenu : InstanceMenu {
     }
 }
 
+@MainActor
 class NewInstanceMenuItem : InstanceMenuItem {
     
     override func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
@@ -162,11 +167,12 @@ class NewInstanceMenuItem : InstanceMenuItem {
     }
 }
 
+@MainActor
 class InstanceMenuItem : NSMenuItem, NSMenuItemValidation {
-    var actionClosure: () -> ()
+    var actionClosure: @MainActor () -> Void
     internal let instance : AEMInstanceSupplier
     
-    init(t: String, a: @escaping ()->(), k: String, _ instance: @escaping AEMInstanceSupplier ) {
+    init(t: String, a: @escaping @MainActor () -> Void, k: String, _ instance: @escaping AEMInstanceSupplier ) {
         self.actionClosure = a
         self.instance = instance;
         super.init(title: t, action: #selector(InstanceMenuItem.action(sender:)), keyEquivalent: k)
@@ -182,7 +188,7 @@ class InstanceMenuItem : NSMenuItem, NSMenuItemValidation {
         self.actionClosure()
     }
     
-    override func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         return instance() != nil
     }
     

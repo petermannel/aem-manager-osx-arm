@@ -7,309 +7,261 @@
 //
 
 import Foundation
-
 import os.log
 
-class AemActions: NSObject {
-    
-    
+/// All actions run on the main actor: `AEMInstance` is a plain, non-Sendable model object
+/// that is only ever touched from the main thread. Network calls use async/await and
+/// resume on the main actor, so status updates never race with the UI.
+@MainActor
+enum AemActions {
+
+    /// Path of the JProfiler agent on macOS (universal binary, works on Apple Silicon).
+    static let jProfilerAgentPath = "/Applications/JProfiler.app/Contents/Resources/app/bin/macos/libjprofilerti.dylib"
+
+    /// Quickstart processes started by this app, keyed by instance id (main-actor isolated).
+    private static var processes = [String: Process]()
+    /// Ids of instances started by this app for which a stop was requested.
+    private static var stopRequested = Set<String>()
+
+    /// Whether this app started the instance's JVM and it is still alive.
+    static func isProcessRunning(_ instance: AEMInstance) -> Bool {
+        return processes[instance.id]?.isRunning == true
+    }
+
+    /// Combines the polled HTTP status with what the app knows about its own JVM process.
+    /// While our JVM is alive but AEM does not answer yet it is starting, and after a stop
+    /// request it is stopping until the JVM has exited — even if AEM still reports "active".
+    /// Instances started outside the app are judged by the HTTP status alone.
+    nonisolated static func resolveStatus(polled: BundleStatus, processRunning: Bool, stopRequested: Bool) -> BundleStatus {
+        guard processRunning else { return polled }
+        if stopRequested { return .starting_Stopping }
+        return polled == .notActive ? .starting_Stopping : polled
+    }
+
     static func buildCommandLineArguments(_ instance: AEMInstance) -> [String] {
         var javaArgs = [String]()
         var jarArgs = [String]()
-        var args = [String]()
-        
-        // menory settings
+
+        // memory settings
         javaArgs.append("-Xms\(instance.heapMinSizeMB)M")
         javaArgs.append("-Xmx\(instance.heapMaxSizeMB)M")
-        javaArgs.append("-XX:MaxPermSize=\(instance.maxPermSizeMB)M")
-        
-        if instance.type == AEMInstance.defaultType{
-            jarArgs.append("-p\(instance.port)")
-            // Set admin password
-            jarArgs.append("-Dadmin.password=\(instance.password)")
-        }else{
-            javaArgs.append("-D-crx.quickstart.server.port=\(instance.port)")
-        }
-        let runModes = instance.runMode.rawValue.lowercased() + "," + ((instance.runModeSampleContent) ? "samplecontent" : "nosamplecontent")
-        // rummodes
-        if instance.type == AEMInstance.defaultType{
-            jarArgs.append("-r\(runModes)")
-        }else{
-            javaArgs.append("-Dsling.run.modes=\(runModes)")
-        }
-        
+
+        jarArgs.append("-p\(instance.port)")
+        jarArgs.append("-Dadmin.password=\(instance.password)")
+
+        // run modes
+        let runModes = instance.runMode.rawValue.lowercased() + "," + (instance.runModeSampleContent ? "samplecontent" : "nosamplecontent")
+        jarArgs.append("-r\(runModes)")
+
         // Debug
         if instance.jVMDebug && instance.jVMDebugPort > 0 {
-            // javaArgs.append("-Xdebug")
-            //javaArgs.append("-Xnoagent")
-            //javaArgs.append("-Djava.compiler=NONE")
-            //javaArgs.append("-Xrunjdwp:transport=dt_socket,server=y,suspend=n,address=\(instance.jVMDebugPort)")
             javaArgs.append("-agentlib:jdwp=transport=dt_socket,address=\(instance.jVMDebugPort),server=y,suspend=n")
         }
         if !instance.contextPath.isEmpty && instance.contextPath != "/" {
-            jarArgs.append("-contextpath \(instance.contextPath)")
+            jarArgs.append("-contextpath")
+            jarArgs.append(instance.contextPath)
         }
-        
+
         if instance.jProfiler && instance.jProfilerPort > 0 {
-            javaArgs.append("-agentpath:/Applications/JProfiler.app/Contents/Resources/app/bin/macos/libjprofilerti.jnilib=port=\(instance.jProfilerPort)")
+            javaArgs.append("-agentpath:\(jProfilerAgentPath)=port=\(instance.jProfilerPort)")
         }
-        
+
         if instance.jConsole && instance.jConsolePort > 0 {
             javaArgs.append("-Dcom.sun.management.jmxremote.port=\(instance.jConsolePort)")
             javaArgs.append("-Dcom.sun.management.jmxremote.ssl=false")
             javaArgs.append("-Dcom.sun.management.jmxremote.authenticate=false")
         }
-        if instance.customJVMArgsActive && !instance.customJVMArgs.isEmpty{
-            javaArgs.append(instance.customJVMArgs)
+        if instance.customJVMArgsActive {
+            // Process does not use a shell, so every argument must be passed separately
+            javaArgs += instance.customJVMArgs.split(whereSeparator: { $0.isWhitespace }).map(String.init)
         }
-        
+
         javaArgs.append("-DhideConfigWizard=true")
-        
-        // TODO: add startmode (jar args)
-        if instance.type == AEMInstance.defaultType {
-            jarArgs.append("-nofork")
-        }
-        
+
+        jarArgs.append("-nofork")
+
         if instance.showProcess {
             jarArgs.append("-v")
         }
-        
-        if !instance.openBrowser{
+
+        if !instance.openBrowser {
             jarArgs.append("-nobrowser")
         }
-        
+
         javaArgs.append("-jar")
-        javaArgs.append("\(instance.path)")
-        
-        args = javaArgs + jarArgs
-        // print("Args:\(args)")
-        os_log("Command Line Arguments: %@", type:.info, args)
-        
+        javaArgs.append(instance.path)
+
+        let args = javaArgs + jarArgs
+        os_log("Command Line Arguments: %{public}@", type: .info, args.joined(separator: " "))
         return args
     }
-    
-    static func startInstance(_ instance: AEMInstance) -> String {
-        
-        if instance.status == BundleStatus.running || instance.status == BundleStatus.starting_Stopping || instance.status == BundleStatus.unknown {
+
+    /// Starts the quickstart jar. Returns an error message, or nil on success.
+    @discardableResult
+    static func startInstance(_ instance: AEMInstance) -> String? {
+
+        if isProcessRunning(instance) || instance.status == .running || instance.status == .starting_Stopping {
             return "Instance already started!"
         }
-        
+
         let task = Process()
-        task.launchPath = instance.javaExecutable
+        task.executableURL = URL(fileURLWithPath: instance.javaExecutable)
         task.arguments = buildCommandLineArguments(instance)
+        task.currentDirectoryURL = URL(fileURLWithPath: instance.path).deletingLastPathComponent()
+
+        // The handlers below run on background threads: they capture only Sendable values.
+        let id = instance.id
+        let name = instance.name
+
+        // Drain the output continuously. Reading only after exit would block the JVM
+        // as soon as the pipe buffer is full.
         let pipe = Pipe()
         task.standardOutput = pipe
-        task.launch()
-        instance.status = BundleStatus.starting_Stopping
-        task.waitUntilExit()
-        
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        let output = String(data: data, encoding: String.Encoding.utf8)!
-        if output.count > 0 {
-            return output.substring(to: output.index(output.endIndex, offsetBy: -1))
-            
-        }
-        os_log("Output: %@", type:.info, output)
-        
-        return output
-        
-    }
-    
-    static func enableDavex(_ instance:AEMInstance) -> Bool {
-        
-        if (isDavexDisabled(instance)){
-            
-            let PasswordString = "\(instance.userName):\(instance.password)"
-            let PasswordData = PasswordString.data(using: String.Encoding.utf8)
-            let base64EncodedCredential = PasswordData!.base64EncodedString(options: Data.Base64EncodingOptions.lineLength64Characters)
-            
-            let davexServletUrl = AEMInstance.getUrlWithContextPath(instance) + "/apps/system/config/org.apache.sling.jcr.davex.impl.servlets.SlingDavExServlet";
-            
-            // let test = AEMInstance.getUrlWithContextPath(instance)  + "system/console/configMgr/org.apache.sling.jcr.davex.impl.servlets.SlingDavExServlet"
-            let url = NSURL(string: davexServletUrl)
-            let request = NSMutableURLRequest(url: url! as URL)
-            
-            request.setValue("Basic \(base64EncodedCredential)", forHTTPHeaderField: "Authorization")
-            
-            request.setValue("jcr:primaryType",forHTTPHeaderField: "sling:OsgiConfig")
-            request.setValue("alias",forHTTPHeaderField: "/crx/server")
-            request.setValue("dav.create-absolute-uri",forHTTPHeaderField: "true")
-            request.setValue("dav.create-absolute-uri@TypeHint",forHTTPHeaderField: "Boolean")
-            
-            
-            let params = ["jcr:primaryType": "sling:OsgiConfig","alias":  "/crx/server", "dav.create-absolute-uri": "true","dav.create-absolute-uri@TypeHint":  "Boolean"]
-            let httpData = NSKeyedArchiver.archivedData(withRootObject: params)
-            request.httpBody = httpData
-            //request.addValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-            request.httpMethod = "POST"
-            let session = URLSession.shared
-            session.dataTask(with: request as URLRequest, completionHandler: { (returnData, response, error) -> Void in
-                _ = NSString(data: returnData!, encoding: String.Encoding.utf8.rawValue)
-                
-            }).resume() //Remember this one or nothing will happen :-)
-        }
-        
-        return true
-    }
-    
-    static func enableDavexWithCurl(instance: AEMInstance)->Void{
-        var args = [String]()
-        let task = Process()
-        
-        args.append("curl -u admin:admin" )
-        args.append(AEMInstance.getUrlWithContextPath(instance))
-        args.append("/apps/system/config/org.apache.sling.jcr.davex.impl.servlets.SlingDavExServlet")
-        args.append("-F 'jcr:primaryType=sling:OsgiConfig'")
-        args.append("-F 'alias=/crx/server'")
-        args.append("-F 'dav.create-absolute-uri=true'")
-        args.append("-F 'dav.create-absolute-uri@TypeHint=Boolean'")
-        
-        let pipe = Pipe()
-        task.launchPath = "/usr/bin/curl"
-        task.arguments = args
-        task.launch()
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        let output = NSString(data: data, encoding: String.Encoding.utf8.rawValue)
-        os_log("Davex cUrl output: %@", type:.info, output!)
-        
-    }
-    
-    static func isDavexDisabled(_ instance: AEMInstance)-> Bool{
-        let PasswordString = "\(instance.userName):\(instance.password)"
-        let PasswordData = PasswordString.data(using: String.Encoding.utf8)
-        let base64EncodedCredential = PasswordData!.base64EncodedString(options: Data.Base64EncodingOptions.lineLength64Characters)
-        let davExUrl = AEMInstance.getUrlWithContextPath(instance) + "/crx/server/crx.default/jcr:root/.1.json";
-        var request = URLRequest(url: URL(string: davExUrl)!)
-        request.setValue("Basic \(base64EncodedCredential)", forHTTPHeaderField: "Authorization")
-        
-        do{
-            let (_, response) = try URLSession.shared.synchronousDataTask(with: request)
-            if let httpResponse = response {
-                if httpResponse.statusCode == 404 {
-                    os_log("404:Davex Servlet still disabled: %@", type:.info, response!)
-                    //print("404:Davex Servlet still disabled: \(String(describing: response))")
-                    return true
-                }else{
-                    os_log("200:Davex Servlet enabled: %@", type:.info, response!)
-                    //print("200:Davex Servlet enabled: \(String(describing: response))")
-                }
+        task.standardError = pipe
+        pipe.fileHandleForReading.readabilityHandler = { handle in
+            let data = handle.availableData
+            if data.isEmpty {
+                handle.readabilityHandler = nil
+            } else if let text = String(data: data, encoding: .utf8) {
+                os_log("[%{public}@] %{public}@", type: .debug, name, text)
             }
-        } catch _ {
-            os_log("Can not enable Davex servlet", type:.error)
         }
-        return false
-    }
-    static func stopInstance(_ instance: AEMInstance) {
-        
-        let PasswordString = "\(instance.userName):\(instance.password)"
-        let PasswordData = PasswordString.data(using: String.Encoding.utf8)
-        let base64EncodedCredential = PasswordData!.base64EncodedString(options: Data.Base64EncodingOptions.lineLength64Characters)
-        var stopUrl = AEMInstance.getUrlWithContextPath(instance)
-        stopUrl.append("/system/console/vmstat?shutdown_type=Stop")
-        if instance.type != AEMInstance.defaultType {
-            stopUrl = AEMInstance.getUrl(instance)
-            stopUrl.append("/admin/shutdown")
-        }
-        
-        var request = URLRequest(url: URL(string: stopUrl)!)
-        let session = URLSession.shared
-        request.setValue("Basic \(base64EncodedCredential)", forHTTPHeaderField: "Authorization")
-        request.httpMethod = "POST"
-        
-        
-        let task = session.dataTask(with: request, completionHandler: {data, response, error -> Void in
-            // handle error
-            guard error == nil else { return }
-            
-            
-        })
-        instance.status = BundleStatus.notActive
-        task.resume()
-        
-        
-    }
-    
-    static func checkBundleState(_ instance: AEMInstance) {
-        
-        let PasswordString = "\(instance.userName):\(instance.password)"
-        let PasswordData = PasswordString.data(using: String.Encoding.utf8)
-        let base64EncodedCredential = PasswordData!.base64EncodedString(options: Data.Base64EncodingOptions.lineLength64Characters)
-        var felixUrl = AEMInstance.getUrlWithContextPath(instance)
-        felixUrl.append("/system/console/bundles/.json")
-        
-        var request = URLRequest(url: URL(string: felixUrl)!)
-        //request.timeoutInterval = (number as! NSTimeInterval)
-        let session = URLSession.shared
-        request.setValue("Basic \(base64EncodedCredential)", forHTTPHeaderField: "Authorization")
-        request.httpMethod = "GET"
-        
-        let task = session.dataTask(with: request, completionHandler: {data, response, error -> Void in
-            // handle error
-            if (error != nil){
-                instance.status = BundleStatus.notActive
-                os_log("Bundles are not active!", type:.debug)
-                return
+
+        task.terminationHandler = { process in
+            let code = process.terminationStatus
+            Task { @MainActor in
+                let expected = stopRequested.remove(id) != nil
+                os_log("Instance %{public}@ exited with status %d", type: (code == 0 || expected) ? .info : .error, name, code)
+                processes[id] = nil
             }
-            
-            if let httpResponse = response as? HTTPURLResponse {
-                if httpResponse.statusCode != 200 {
-                    
-                    instance.status = BundleStatus.notActive
+        }
+
+        do {
+            try task.run()
+        } catch {
+            os_log("Can not start instance: %{public}@", type: .error, error.localizedDescription)
+            return error.localizedDescription
+        }
+
+        processes[id] = task
+        stopRequested.remove(id)
+        instance.status = .starting_Stopping
+        return nil
+    }
+
+    private static func authorizedRequest(_ urlString: String, _ instance: AEMInstance) -> URLRequest? {
+        guard let url = URL(string: urlString) else {
+            os_log("Invalid URL: %{public}@", type: .error, urlString)
+            return nil
+        }
+        let credential = Data("\(instance.userName):\(instance.password)".utf8).base64EncodedString()
+        var request = URLRequest(url: url)
+        request.setValue("Basic \(credential)", forHTTPHeaderField: "Authorization")
+        return request
+    }
+
+    private static func formEncoded(_ params: [(String, String)]) -> Data {
+        var allowed = CharacterSet.urlQueryAllowed
+        allowed.remove(charactersIn: "&=+:/@")
+        func enc(_ s: String) -> String { s.addingPercentEncoding(withAllowedCharacters: allowed) ?? s }
+        return Data(params.map { "\(enc($0.0))=\(enc($0.1))" }.joined(separator: "&").utf8)
+    }
+
+    /// Enables the DavEx servlet (needed by CRXDE Lite) if it is still disabled. Runs asynchronously.
+    static func enableDavex(_ instance: AEMInstance) {
+        let base = AEMInstance.getUrlWithContextPath(instance)
+        guard let check = authorizedRequest(base + "/crx/server/crx.default/jcr:root/.1.json", instance),
+              var enable = authorizedRequest(base + "/apps/system/config/org.apache.sling.jcr.davex.impl.servlets.SlingDavExServlet", instance)
+        else { return }
+
+        enable.httpMethod = "POST"
+        enable.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        enable.httpBody = formEncoded([
+            ("jcr:primaryType", "sling:OsgiConfig"),
+            ("alias", "/crx/server"),
+            ("dav.create-absolute-uri", "true"),
+            ("dav.create-absolute-uri@TypeHint", "Boolean"),
+        ])
+
+        Task {
+            do {
+                let (_, response) = try await URLSession.shared.data(for: check)
+                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                guard status == 404 else {
+                    os_log("Davex servlet enabled (HTTP %d)", type: .info, status)
                     return
                 }
-                else
-                {
-                    do {
-                        let jsonResult: NSDictionary = try JSONSerialization.jsonObject(with: data!, options: JSONSerialization.ReadingOptions.mutableContainers) as! NSDictionary
-                        
-                        let status = jsonResult["status"] as! String
-                        if status.contains("resolved")  || status.contains("installed"){
-                            instance.status = BundleStatus.starting_Stopping
-                        }else{
-                            instance.status = BundleStatus.running
-                        }
-                    } catch let error as NSError {
-                        instance.status = BundleStatus.notActive
-                        os_log("Bundles are not active: %@", type:.debug, error.debugDescription)
-                    }
-                }
+                os_log("Davex servlet disabled, enabling it", type: .info)
+                let (_, enableResponse) = try await URLSession.shared.data(for: enable)
+                os_log("Enable Davex servlet: HTTP %d", type: .info, (enableResponse as? HTTPURLResponse)?.statusCode ?? 0)
+            } catch {
+                os_log("Can not enable Davex servlet: %{public}@", type: .error, error.localizedDescription)
             }
-            
-        })
-        task.resume()
-        
-    }
-    
-}
-
-extension URLSession {
-    
-    func synchronousDataTask(with request: URLRequest) throws -> (data: Data?, response: HTTPURLResponse?) {
-        
-        let semaphore = DispatchSemaphore(value: 0)
-        
-        var responseData: Data?
-        var theResponse: URLResponse?
-        var theError: Error?
-        
-        dataTask(with: request) { (data, response, error) -> Void in
-            
-            responseData = data
-            theResponse = response
-            theError = error
-            
-            semaphore.signal()
-            
-            }.resume()
-        
-        _ = semaphore.wait(timeout: .distantFuture)
-        
-        if let error = theError {
-            throw error
         }
-        
-        return (data: responseData, response: theResponse as! HTTPURLResponse?)
-        
     }
-    
+
+    static func stopInstance(_ instance: AEMInstance) {
+        let stopUrl = AEMInstance.getUrlWithContextPath(instance) + "/system/console/vmstat?shutdown_type=Stop"
+        guard var request = authorizedRequest(stopUrl, instance) else { return }
+        request.httpMethod = "POST"
+
+        if isProcessRunning(instance) {
+            stopRequested.insert(instance.id)
+            instance.status = .starting_Stopping
+        } else {
+            instance.status = .notActive
+        }
+        let id = instance.id
+        Task {
+            var stopped = false
+            do {
+                let (_, response) = try await URLSession.shared.data(for: request)
+                let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+                stopped = (200..<400).contains(code)
+                if !stopped {
+                    os_log("Stop request answered with HTTP %d", type: .error, code)
+                }
+            } catch {
+                os_log("Can not stop instance: %{public}@", type: .error, error.localizedDescription)
+            }
+            // AEM did not accept the stop (e.g. still booting): terminate our own JVM instead.
+            // SIGTERM runs the JVM shutdown hooks, so the repository is closed cleanly.
+            if !stopped, let process = processes[id], process.isRunning {
+                os_log("Terminating JVM of instance %{public}@", type: .info, instance.name)
+                process.terminate()
+            }
+        }
+    }
+
+    /// Polls the instance asynchronously; `onChange` runs on the main actor when the status changed.
+    static func checkBundleState(_ instance: AEMInstance, onChange: @escaping @MainActor () -> Void = {}) {
+        let felixUrl = AEMInstance.getUrlWithContextPath(instance) + "/system/console/bundles/.json"
+        guard var request = authorizedRequest(felixUrl, instance) else { return }
+        request.httpMethod = "GET"
+        request.timeoutInterval = 3
+
+        Task {
+            let polled = await bundleStatus(for: request)
+            let newStatus = resolveStatus(polled: polled,
+                                          processRunning: isProcessRunning(instance),
+                                          stopRequested: stopRequested.contains(instance.id))
+            if newStatus != instance.status {
+                instance.status = newStatus
+                onChange()
+            }
+        }
+    }
+
+    /// Queries the Felix console and maps the result to a status. Runs off the main actor.
+    @concurrent
+    private static func bundleStatus(for request: URLRequest) async -> BundleStatus {
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let status = json["status"] as? String
+        else {
+            return .notActive
+        }
+        return (status.contains("resolved") || status.contains("installed")) ? .starting_Stopping : .running
+    }
 }

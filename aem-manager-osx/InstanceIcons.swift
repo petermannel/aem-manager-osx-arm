@@ -6,48 +6,34 @@
 //  Copyright © 2018 Matteo Ceruti. All rights reserved.
 //
 
-import Foundation
 import Cocoa
-import CoreImage
 
-class InstanceIcons {
- 
-    static func getIcon(instance:AEMInstance!) -> NSImage! {
-        let num  = String(instance.icon.last!)
-        let background = backgroundImage(instance: instance)
-        let icon = makeIcon(background: background, overlay: num)
-        return icon
+@MainActor
+enum InstanceIcons {
+
+    static func getIcon(instance: AEMInstance) -> NSImage? {
+        let number = instance.icon.last.map(String.init) ?? "1"
+        return makeIcon(background: backgroundImage(instance: instance), overlay: number)
     }
-    
-    
-    internal static func makeIcon(background:String, overlay:String) -> NSImage! {
-        let bg = NSImage(named: NSImage.Name(rawValue: background))
-        let num = NSImage(named: NSImage.Name(rawValue: overlay))
-        
-        let filter = CIFilter(name: "CISourceOverCompositing")!
-        filter.setDefaults()
-        filter.setValue(CIImage(data:num!.tiffRepresentation!), forKey: "inputImage")
-        filter.setValue(CIImage(data:bg!.tiffRepresentation!), forKey: "inputBackgroundImage")
-        
-        let resultImage = filter.outputImage
-        
-        let rep = NSCIImageRep(ciImage: resultImage!)
-        let finalResult = NSImage(size: rep.size)
-        finalResult.addRepresentation(rep)
-        
-        return finalResult
-        
-    }
-    
-    internal static func backgroundImage(instance:AEMInstance!) -> String {
-        switch instance.status {
-            case .running: return "running"
-            case .disabled: return "disabled"
-            case .starting_Stopping: return "starting"
-            default:
-                return "unknown"
-            
+
+    static func makeIcon(background: String, overlay: String) -> NSImage? {
+        guard let bg = NSImage(named: background) else { return nil }
+        guard let num = NSImage(named: overlay) else { return bg }
+
+        let size = bg.size
+        return NSImage(size: size, flipped: false) { rect in
+            bg.draw(in: rect)
+            num.draw(in: rect)
+            return true
         }
-    
+    }
+
+    static func backgroundImage(instance: AEMInstance) -> String {
+        switch instance.status {
+        case .running: return "running"
+        case .disabled: return "disabled"
+        case .starting_Stopping: return "starting"
+        default: return "unknown"
+        }
     }
 }

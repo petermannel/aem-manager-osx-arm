@@ -28,7 +28,6 @@ class AemInstanceController: NSViewController {
     @IBOutlet weak var passwordField: NSSecureTextField!
     @IBOutlet weak var heapMinField: NSTextField!
     @IBOutlet weak var heapMaxField: NSTextField!
-    @IBOutlet weak var pemGemField: NSTextField!
     @IBOutlet weak var jvmDebugCheckBox: NSButton!
     @IBOutlet weak var jProfilerCheckBox: NSButton!
     @IBOutlet weak var jConsoleCheckBox: NSButton!
@@ -54,14 +53,13 @@ class AemInstanceController: NSViewController {
             hostnameField?.stringValue = aeminstance!.hostName
             contextPathFiled?.stringValue = aeminstance!.contextPath
             portField?.stringValue = String(aeminstance!.port)
-            typeComboBox?.stringValue = aeminstance!.contextPath
+            typeComboBox?.stringValue = aeminstance!.type
             jarFileField!.stringValue = aeminstance!.path
             javaExecField!.stringValue = aeminstance!.javaExecutable
             usernameField!.stringValue = aeminstance!.userName
             passwordField!.stringValue = aeminstance!.password
             heapMinField!.stringValue = String(aeminstance!.heapMinSizeMB)
             heapMaxField!.stringValue = String(aeminstance!.heapMaxSizeMB)
-            pemGemField!.stringValue = String(aeminstance!.maxPermSizeMB)
             jvmDebugField!.stringValue = String(aeminstance!.jVMDebugPort)
             jProfilerField!.stringValue = String(aeminstance!.jProfilerPort)
             jConsoleField!.stringValue = String(aeminstance!.jConsolePort)
@@ -141,9 +139,8 @@ class AemInstanceController: NSViewController {
         aeminstance!.javaExecutable = javaExecField!.stringValue
         aeminstance!.userName = usernameField!.stringValue
         aeminstance!.password =  passwordField!.stringValue
-        aeminstance!.heapMinSizeMB = Int(heapMinField!.stringValue)!
+        aeminstance!.heapMinSizeMB = heapMinField!.integerValue
         aeminstance!.heapMaxSizeMB = heapMaxField!.integerValue
-        aeminstance!.maxPermSizeMB = pemGemField!.integerValue
         aeminstance!.jVMDebugPort = jvmDebugField!.integerValue
         aeminstance!.jProfilerPort = jProfilerField!.integerValue
         aeminstance!.jConsolePort = jConsoleField!.integerValue
@@ -163,7 +160,7 @@ class AemInstanceController: NSViewController {
         if AEMInstance.validate(aeminstance!){
             
             if instances.contains(aeminstance!){
-                instances.remove(at: instances.index(of: aeminstance!)!)
+                instances.removeAll { $0 == aeminstance! }
             }
             
             instances.append(aeminstance!)
@@ -178,7 +175,7 @@ class AemInstanceController: NSViewController {
         }
         else{
             // show message
-            performSegue(withIdentifier: NSStoryboardSegue.Identifier(rawValue: "error"),sender: self)
+            performSegue(withIdentifier: "error", sender: self)
             
         }
     }

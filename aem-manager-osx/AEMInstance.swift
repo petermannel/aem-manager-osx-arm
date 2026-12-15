@@ -7,39 +7,41 @@
 //
 
 import Cocoa
+import os.log
 
-typealias AEMInstanceSupplier =  ()->(AEMInstance?)
+typealias AEMInstanceSupplier = @MainActor () -> AEMInstance?
 
-class AEMInstance: NSObject, NSCoding {
-    
-    
+final class AEMInstance: NSObject, NSSecureCoding {
+
+    static let supportsSecureCoding = true
+
     static let defaultPort = 4502
     static let defaultHeapMinMB = 128
     static let defaultHeapMaxMB = 2056
-    static let defaultPermSizeMB = 256
     static let defaultJProfilerPort = 8849
     static let defaultJConsolePort = 9999
+    /// Only quickstart-based AEM (5.5 / 6.x / AEMaaCS SDK) is supported. The value is kept
+    /// unchanged because it is persisted in existing instance files.
     static let defaultType = "AEM 5.5, 6.0 or higher"
-    
+
     var id = UUID().uuidString
     var name: String = ""
     var path: String = ""
-    
+
     var type: String = defaultType
 
-    var status: BundleStatus = BundleStatus.notActive
-    
+    var status: BundleStatus = .notActive
+
     var hostName = "localhost"
-    var port =  defaultPort
+    var port = defaultPort
     var contextPath = ""
     var javaExecutable = "/usr/bin/java"
     var userName = "admin"
     var password = "admin"
-    var runMode : RunMode! = RunMode.Author
+    var runMode: RunMode = .Author
     var runModeSampleContent = false
     var heapMinSizeMB = defaultHeapMinMB
     var heapMaxSizeMB = defaultHeapMaxMB
-    var maxPermSizeMB = defaultPermSizeMB
     var jVMDebug = false
     var jVMDebugPort = 0
     var jProfiler = false
@@ -52,158 +54,155 @@ class AEMInstance: NSObject, NSCoding {
     var icon = "Number 1"
     var showProcess = false
     var openBrowser = false
-    
-    static func save(_ instance: [AEMInstance]) -> Bool {
-        if let path = getPath(){
-            NSKeyedArchiver.archiveRootObject(instance, toFile: path)
+
+    override init() {
+        super.init()
+    }
+
+    // MARK: persistence
+
+    @discardableResult
+    static func save(_ instances: [AEMInstance]) -> Bool {
+        guard let url = storageURL() else { return false }
+        do {
+            let data = try NSKeyedArchiver.archivedData(withRootObject: instances, requiringSecureCoding: true)
+            try data.write(to: url, options: .atomic)
             return true
+        } catch {
+            os_log("Can not save instances: %@", type: .error, error.localizedDescription)
+            return false
         }
-        return false
     }
-    
-    static func loadAEMInstances() -> [AEMInstance]{
-        
-        if let path = getPath(){
-            if let instances = NSKeyedUnarchiver.unarchiveObject(withFile: path) as? [AEMInstance]{
-                return instances
-            }
+
+    static func loadAEMInstances() -> [AEMInstance] {
+        guard let url = storageURL(), let data = try? Data(contentsOf: url) else {
+            return []
         }
-        return [AEMInstance]()
-        
-    }
-    
-    static func validate(_ instance : AEMInstance) -> Bool {
-        if instance.name.isEmpty ||  instance.path.isEmpty || instance.hostName.isEmpty || instance.port <= 0 {
-            return false;
+        do {
+            let decoded = try NSKeyedUnarchiver.unarchivedObject(
+                ofClasses: [NSArray.self, AEMInstance.self], from: data)
+            return decoded as? [AEMInstance] ?? []
+        } catch {
+            os_log("Can not load instances: %@", type: .error, error.localizedDescription)
+            return []
         }
-        
-        return true
     }
-    
+
+    static func validate(_ instance: AEMInstance) -> Bool {
+        return !(instance.name.isEmpty || instance.path.isEmpty || instance.hostName.isEmpty || instance.port <= 0)
+    }
+
     override func isEqual(_ object: Any?) -> Bool {
-        if let c = object as? AEMInstance {
-            return c.id == self.id
-        }
-        return false
+        guard let other = object as? AEMInstance else { return false }
+        return other.id == id
     }
-    
+
     override var hash: Int {
         return id.hashValue
     }
-    
-    static func getUrl(_ instance: AEMInstance) -> String{
+
+    static func getUrl(_ instance: AEMInstance) -> String {
         return "http://\(instance.hostName):\(instance.port)"
     }
-    
-    static func getUrlWithContextPath(_ instance: AEMInstance) -> String{
-        var url =  getUrl(instance)
-        if !instance.contextPath.isEmpty{
-            url.append(instance.contextPath)
-        }
-        
-        return url
+
+    static func getUrlWithContextPath(_ instance: AEMInstance) -> String {
+        return getUrl(instance) + instance.contextPath
     }
-    
-    static func getLogBaseFolder(_ instance: AEMInstance) -> String{
-        var path = NSString(string: instance.path).deletingLastPathComponent
-        
-        path.append("/crx-quickstart/logs/")
-        
-        return path
-        
+
+    static func getLogBaseFolder(_ instance: AEMInstance) -> URL {
+        return URL(fileURLWithPath: instance.path)
+            .deletingLastPathComponent()
+            .appendingPathComponent("crx-quickstart/logs", isDirectory: true)
     }
-    
-    // MARK: NSCoding
-    required convenience init(coder decoder: NSCoder) {
+
+    // MARK: NSSecureCoding
+
+    required convenience init?(coder decoder: NSCoder) {
         self.init()
-        self.name = decoder.decodeObject(forKey: "name") as! String
-        
-        let decodedId = decoder.decodeObject(forKey: "id") as! String
-        if(decodedId == self.name) {
-            // mceruti: Version 0.1.7 did write the instance's name as it's id
-            // so we now give it a proper new id
-            self.id = UUID().uuidString
+
+        func string(_ key: String) -> String? {
+            return decoder.decodeObject(of: NSString.self, forKey: key) as String?
         }
-        else {
-            self.id  = decodedId
+
+        name = string("name") ?? ""
+
+        let decodedId = string("id") ?? ""
+        // mceruti: Version 0.1.7 did write the instance's name as its id,
+        // so we give it a proper new id
+        if !decodedId.isEmpty && decodedId != name {
+            id = decodedId
         }
-        
-        self.type = decoder.decodeObject(forKey: "type") as! String
-        self.path = decoder.decodeObject(forKey: "path") as! String
-        
-        self.hostName = decoder.decodeObject(forKey: "hostName") as! String
-        self.contextPath = decoder.decodeObject(forKey: "contextPath") as! String
-        self.javaExecutable = decoder.decodeObject(forKey: "javaExecutable") as! String
-        self.userName = decoder.decodeObject(forKey: "userName") as! String
-        self.password = decoder.decodeObject(forKey: "password") as! String
-        self.runMode = RunMode(rawValue: decoder.decodeObject(forKey: "runMode") as! String)
-        self.runModeSampleContent = decoder.decodeBool(forKey: "runModeSampleContent")
-        
-        self.port = decoder.decodeInteger(forKey: "port")
-        self.heapMinSizeMB = decoder.decodeInteger(forKey: "heapMinSizeMB")
-        self.heapMaxSizeMB = decoder.decodeInteger(forKey: "heapMaxSizeMB")
-        self.maxPermSizeMB = decoder.decodeInteger(forKey: "maxPermSizeMB")
-        
-        self.jVMDebug = decoder.decodeBool(forKey: "jVMDebug")
-        self.jConsole = decoder.decodeBool(forKey: "jConsole")
-        self.jProfiler = decoder.decodeBool(forKey: "jProfiler")
-        self.customJVMArgsActive = decoder.decodeBool(forKey: "customJVMArgsActive")
-        
-        self.jVMDebugPort = decoder.decodeInteger(forKey: "jVMDebugPort")
-        self.jConsolePort = decoder.decodeInteger(forKey: "jConsolePort")
-        self.jProfilerPort = decoder.decodeInteger(forKey: "ProfilerPort")
-        self.customJVMArgs = decoder.decodeObject(forKey: "customJVMArgs") as! String
-        
-        self.showIcon = decoder.decodeBool(forKey: "showIcon")
-        self.showProcess = decoder.decodeBool(forKey: "showProcess")
-        self.openBrowser = decoder.decodeBool(forKey: "openBrowser")
-        self.icon = decoder.decodeObject(forKey: "icon") as! String
-        
-        
+
+        // Older versions also supported "AEM 5.4 or lower"; that type is no longer supported.
+        if let decodedType = string("type"), decodedType != AEMInstance.defaultType {
+            os_log("Instance %@ had unsupported type '%@'; treating it as AEM quickstart", type: .info, name, decodedType)
+        }
+        type = AEMInstance.defaultType
+
+        path = string("path") ?? path
+        hostName = string("hostName") ?? hostName
+        contextPath = string("contextPath") ?? contextPath
+        javaExecutable = string("javaExecutable") ?? javaExecutable
+        userName = string("userName") ?? userName
+        password = string("password") ?? password
+        runMode = string("runMode").flatMap(RunMode.init(rawValue:)) ?? .Author
+        runModeSampleContent = decoder.decodeBool(forKey: "runModeSampleContent")
+
+        port = decoder.decodeInteger(forKey: "port")
+        heapMinSizeMB = decoder.decodeInteger(forKey: "heapMinSizeMB")
+        heapMaxSizeMB = decoder.decodeInteger(forKey: "heapMaxSizeMB")
+
+        jVMDebug = decoder.decodeBool(forKey: "jVMDebug")
+        jConsole = decoder.decodeBool(forKey: "jConsole")
+        jProfiler = decoder.decodeBool(forKey: "jProfiler")
+        customJVMArgsActive = decoder.decodeBool(forKey: "customJVMArgsActive")
+
+        jVMDebugPort = decoder.decodeInteger(forKey: "jVMDebugPort")
+        jConsolePort = decoder.decodeInteger(forKey: "jConsolePort")
+        jProfilerPort = decoder.decodeInteger(forKey: "ProfilerPort")
+        customJVMArgs = string("customJVMArgs") ?? ""
+
+        showIcon = decoder.decodeBool(forKey: "showIcon")
+        showProcess = decoder.decodeBool(forKey: "showProcess")
+        openBrowser = decoder.decodeBool(forKey: "openBrowser")
+        icon = string("icon") ?? icon
     }
-    
+
     func encode(with coder: NSCoder) {
-        coder.encode(self.id, forKey: "id")
-        coder.encode(self.name, forKey: "name")
-        coder.encode(self.type, forKey: "type")
-        coder.encode(self.path, forKey: "path")
-        coder.encode(self.hostName, forKey: "hostName")
-        coder.encode(self.contextPath, forKey: "contextPath")
-        coder.encode(self.javaExecutable, forKey: "javaExecutable")
-        coder.encode(self.userName, forKey: "userName")
-        coder.encode(self.password, forKey: "password")
-        coder.encode(self.runMode.rawValue, forKey: "runMode")
-        coder.encode(self.runModeSampleContent, forKey: "runModeSampleContent")
-        
-        coder.encode(self.port, forKey: "port")
-        coder.encode(self.heapMinSizeMB, forKey: "heapMinSizeMB")
-        coder.encode(self.heapMaxSizeMB, forKey: "heapMaxSizeMB")
-        coder.encode(self.maxPermSizeMB, forKey: "maxPermSizeMB")
-        
-        coder.encode(self.jVMDebug, forKey: "jVMDebug")
-        coder.encode(self.jConsole, forKey: "jConsole")
-        coder.encode(self.jProfiler, forKey: "jProfiler")
-        coder.encode(self.customJVMArgsActive, forKey: "customJVMArgsActive")
-        
-        coder.encode(self.jVMDebugPort, forKey: "jVMDebugPort")
-        coder.encode(self.jConsolePort, forKey: "jConsolePort")
-        coder.encode(self.jProfilerPort, forKey: "ProfilerPort")
-        coder.encode(self.customJVMArgs, forKey: "customJVMArgs")
-        
-        coder.encode(self.showIcon, forKey: "showIcon")
-        coder.encode(self.showProcess, forKey: "showProcess")
-        coder.encode(self.openBrowser, forKey: "openBrowser")
-        coder.encode(self.icon, forKey: "icon")
-        
+        coder.encode(id, forKey: "id")
+        coder.encode(name, forKey: "name")
+        coder.encode(type, forKey: "type")
+        coder.encode(path, forKey: "path")
+        coder.encode(hostName, forKey: "hostName")
+        coder.encode(contextPath, forKey: "contextPath")
+        coder.encode(javaExecutable, forKey: "javaExecutable")
+        coder.encode(userName, forKey: "userName")
+        coder.encode(password, forKey: "password")
+        coder.encode(runMode.rawValue, forKey: "runMode")
+        coder.encode(runModeSampleContent, forKey: "runModeSampleContent")
+
+        coder.encode(port, forKey: "port")
+        coder.encode(heapMinSizeMB, forKey: "heapMinSizeMB")
+        coder.encode(heapMaxSizeMB, forKey: "heapMaxSizeMB")
+
+        coder.encode(jVMDebug, forKey: "jVMDebug")
+        coder.encode(jConsole, forKey: "jConsole")
+        coder.encode(jProfiler, forKey: "jProfiler")
+        coder.encode(customJVMArgsActive, forKey: "customJVMArgsActive")
+
+        coder.encode(jVMDebugPort, forKey: "jVMDebugPort")
+        coder.encode(jConsolePort, forKey: "jConsolePort")
+        coder.encode(jProfilerPort, forKey: "ProfilerPort")
+        coder.encode(customJVMArgs, forKey: "customJVMArgs")
+
+        coder.encode(showIcon, forKey: "showIcon")
+        coder.encode(showProcess, forKey: "showProcess")
+        coder.encode(openBrowser, forKey: "openBrowser")
+        coder.encode(icon, forKey: "icon")
     }
-    
-    fileprivate static func getPath() -> String? {
-        let pfd = NSSearchPathForDirectoriesInDomains(.documentDirectory, .userDomainMask, true)
-        if let path = pfd.first {
-            return path + "/.aeminstances.bin"
-        }else {
-            return nil
-        }
+
+    fileprivate static func storageURL() -> URL? {
+        return FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?
+            .appendingPathComponent(".aeminstances.bin")
     }
-    
 }

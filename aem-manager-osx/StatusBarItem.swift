@@ -12,18 +12,17 @@ import Foundation
 import Cocoa
 
 // The aem instance's Status Bar Item
-class StatusBarItem {
+@MainActor
+final class StatusBarItem {
     
     internal let statusBarItem:NSStatusItem!
     internal let instance: AEMInstance!
     internal let menu: StatusBarInstanceMenu!
     
-    init(target: ViewController!, instance:AEMInstance!){
+    init(target: ViewController!, instance: AEMInstance){
         self.instance = instance;
-        statusBarItem = NSStatusBar.system.statusItem(withLength: -1)
-        statusBarItem.target = target
-        let icon = InstanceIcons.getIcon(instance: instance)
-        statusBarItem.image = icon
+        statusBarItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        statusBarItem.button?.image = InstanceIcons.getIcon(instance: instance)
         menu = StatusBarInstanceMenu(target:target, instance: {instance})
         statusBarItem.menu = self.menu
     }
@@ -35,7 +34,7 @@ class StatusBarItem {
     
     func updateStatus(){
         menu.updateStatus()
-        statusBarItem.image = InstanceIcons.getIcon(instance: instance)
+        statusBarItem.button?.image = InstanceIcons.getIcon(instance: instance)
     }
     
     

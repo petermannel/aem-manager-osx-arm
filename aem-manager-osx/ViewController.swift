@@ -23,76 +23,55 @@ class ViewController: NSViewController, InstanceMenuDelegate {
     var guiarray:[NSWindowController] = []
     var statusBarItems: [StatusBarItem] = []
     
-    var timer = Timer()
-    var timer2 = Timer()
-    var tagName: String = ""
-    
-    func backgroundThread(_ delay: Double = 0.0, background: (() -> Void)? = nil, completion: (() -> Void)? = nil) {
-        DispatchQueue.global(qos: DispatchQoS.QoSClass.background).async {
-            if(background != nil){ background!(); }
-            
-            let popTime = DispatchTime.now() + Double(Int64(delay * Double(NSEC_PER_SEC))) / Double(NSEC_PER_SEC)
-            DispatchQueue.main.asyncAfter(deadline: popTime) {
-                if(completion != nil){ completion!(); }
-            }
-        }
-    }
+    var timer: Timer?
     
     override func viewDidAppear() {
+        super.viewDidAppear()
         checkVersion()
         
-        timer = Timer.scheduledTimer(timeInterval: 4.0, target: self, selector: #selector(ViewController.checkStatus), userInfo: nil, repeats: true)
-        
-        timer2 = Timer.scheduledTimer(timeInterval: 2.0, target: self, selector: #selector(ViewController.checkVersion), userInfo: nil, repeats: false)
-        
+        if timer == nil {
+            timer = Timer.scheduledTimer(timeInterval: 4.0, target: self, selector: #selector(ViewController.checkStatus), userInfo: nil, repeats: true)
+        }
     }
     
     @objc func checkStatus(){
         for instance in instances {
-            AemActions.checkBundleState(instance)
+            AemActions.checkBundleState(instance) { [weak self] in
+                self?.refreshStatus()
+            }
         }
-        
+    }
+    
+    /// Shows the current status in the table and the status bar items.
+    func refreshStatus(){
         table.reloadData()
-        
-        statusBarItems.forEach{
-            item in item.updateStatus()
-        }
+        statusBarItems.forEach { $0.updateStatus() }
     }
     
     @IBAction func checkVersionUpdate(_ sender: NSMenuItem){
         checkVersion()
-        
     }
     
-    @objc func checkVersion(){
-        let nsObject: AnyObject? = Bundle.main.infoDictionary!["CFBundleShortVersionString"] as AnyObject?
-        let version = nsObject as! String
+    func checkVersion(){
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
         
-        let urlPath: String = "https://api.github.com/repos/wcm-io-devops/aem-manager-osx/releases/latest"
+        let url = URL(string: "https://api.github.com/repos/wcm-io-devops/aem-manager-osx/releases/latest")!
         
-        let task = URLSession.shared.dataTask(with: URL(string: urlPath)!, completionHandler: { (data, response, error) -> Void in
-            do{
-                let  str = try JSONSerialization.jsonObject(with: data!, options: JSONSerialization.ReadingOptions.allowFragments) as![String:AnyObject]
-                
-                self.tagName = str["tag_name"] as! String
-                if self.tagName.hasPrefix("v"){
-                    self.tagName.remove(at: self.tagName.startIndex)
-                    
-                }
-                
-                os_log("Tagname: %@",type:.info,self.tagName )
-                
+        Task { [weak self] in
+            guard let (data, _) = try? await URLSession.shared.data(from: url),
+                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  var tagName = json["tag_name"] as? String else {
+                os_log("Can not fetch latest version", type: .error)
+                return
             }
-            catch {
-                os_log("Can not fetch Version: %@",type:.error,error.localizedDescription )
+            if tagName.hasPrefix("v") {
+                tagName.removeFirst()
             }
-        })
-        task.resume()
-        os_log("Version: %@ --- Tagname: %@",type:.info,version,self.tagName )
-        
-        
-        if version.versionToInt().lexicographicallyPrecedes(tagName.versionToInt()) {
-            performSegue(withIdentifier: NSStoryboardSegue.Identifier(rawValue: "versionInfo"),sender: self)
+            os_log("Version: %@ --- Tagname: %@", type: .info, version, tagName)
+            
+            if version.versionToInt().lexicographicallyPrecedes(tagName.versionToInt()) {
+                self?.performSegue(withIdentifier: "versionInfo", sender: self)
+            }
         }
     }
     
@@ -104,10 +83,8 @@ class ViewController: NSViewController, InstanceMenuDelegate {
         NotificationCenter.default.addObserver(self, selector: #selector(ViewController.reloadTableData(_:)), name: NSNotification.Name(rawValue: "reload"), object: nil)
         
         
-        NSApp.mainMenu?.item(withTitle: "Instances");
-        
-        let mm:NSMenuItem = NSMenuItem(title: "Piff", action: nil, keyEquivalent: "");
-        
+        let mm = NSMenuItem(title: "Instances", action: nil, keyEquivalent: "")
+
         NSApp.mainMenu?.insertItem(mm, at: 1)
         NSApp.mainMenu?.setSubmenu(InstanceMenu(target:self,instance:{self.selectedInstance}), for: mm)
    
@@ -120,6 +97,7 @@ class ViewController: NSViewController, InstanceMenuDelegate {
         statusBarItems.forEach {
             item in item.removeFromStatusBar()
         }
+        statusBarItems.removeAll()
         
         for instance in instances{
             if instance.showIcon {
@@ -145,7 +123,7 @@ class ViewController: NSViewController, InstanceMenuDelegate {
         if let instance = instance() {
             
             // open preferences dialog with instance
-            if let winCrtl = storyboard!.instantiateController(withIdentifier: NSStoryboard.SceneIdentifier(rawValue: "aemInstanceGUI")) as? NSWindowController {
+            if let winCrtl = storyboard!.instantiateController(withIdentifier: "aemInstanceGUI") as? NSWindowController {
                 if let aemInstanceGui = winCrtl.contentViewController as? AemInstanceController{
                     // add data
                     aemInstanceGui.aeminstance = instance
@@ -170,7 +148,7 @@ class ViewController: NSViewController, InstanceMenuDelegate {
     
     func openContextMenu() -> NSMenu? {
         if(selectedInstance != nil) {
-            return InstanceMenu(target: self, instance: { self.selectedInstance! })
+            return InstanceMenu(target: self, instance: { self.selectedInstance })
         }
         return nil
     }
@@ -178,7 +156,7 @@ class ViewController: NSViewController, InstanceMenuDelegate {
     func newInstance() {
         
         // open new preferences dialog
-        if let winCrtl = storyboard!.instantiateController(withIdentifier: NSStoryboard.SceneIdentifier(rawValue: "aemInstanceGUI")) as? NSWindowController {
+        if let winCrtl = storyboard!.instantiateController(withIdentifier: "aemInstanceGUI") as? NSWindowController {
             
             if let aemInstanceGui = winCrtl.contentViewController as? AemInstanceController{
                 // add data
@@ -198,7 +176,7 @@ class ViewController: NSViewController, InstanceMenuDelegate {
         if let instance = instance() {
         
             if instances.contains(instance){
-                instances.remove(at: instances.index(of: instance)!)
+                instances.removeAll { $0 == instance }
                 
                 AEMInstance.save(instances)
                 
@@ -213,17 +191,14 @@ class ViewController: NSViewController, InstanceMenuDelegate {
     }
     
     func notifyNoInstanceSelected(){
-        performSegue(withIdentifier: NSStoryboardSegue.Identifier(rawValue: "noInstance"),sender: self)
+        performSegue(withIdentifier: "noInstance", sender: self)
     }
     
     func startInstance(_ instance: AEMInstanceSupplier) {
         
         if let instance = instance() {
-            backgroundThread(background: {
-                AemActions.startInstance(instance)
-            },completion: {
-                
-            })
+            AemActions.startInstance(instance)
+            refreshStatus()
         } else {
             notifyNoInstanceSelected()
         }
@@ -234,6 +209,7 @@ class ViewController: NSViewController, InstanceMenuDelegate {
     func stopInstance(_ instance: AEMInstanceSupplier) {
         if let instance = instance() {
             AemActions.stopInstance(instance)
+            refreshStatus()
         }
         else {
             notifyNoInstanceSelected()
@@ -265,13 +241,8 @@ class ViewController: NSViewController, InstanceMenuDelegate {
     }
 
     
-    func openFuncCRX(_ instace: AEMInstance){
-        var url = AEMInstance.getUrlWithContextPath(selectedInstance!)
-        url.append("/crx/explorer/")
-        if(selectedInstance?.type != AEMInstance.defaultType){
-            url = AEMInstance.getUrl(instace)
-            url.append("/crx/")
-        }
+    func openFuncCRX(_ instance: AEMInstance){
+        let url = AEMInstance.getUrlWithContextPath(instance) + "/crx/explorer/"
         if let openUrl = URL(string:url){
             NSWorkspace.shared.open(openUrl)
         }
@@ -279,7 +250,7 @@ class ViewController: NSViewController, InstanceMenuDelegate {
     
     @IBAction func showHelp(_ sender: NSMenuItem) {
         
-        let url = "https://docs.adobe.com/docs/en/aem/6-2/develop/ref.html"
+        let url = "https://experienceleague.adobe.com/en/docs/experience-manager-65/content/implementing/deploying/deploying/custom-standalone-install"
         if let openUrl = URL(string:url){
             NSWorkspace.shared.open(openUrl)
         }
@@ -311,17 +282,10 @@ class ViewController: NSViewController, InstanceMenuDelegate {
     
     
     func openCRXDEFunc(_ instance : AEMInstance) {
-        var url = AEMInstance.getUrlWithContextPath(instance)
-        url.append("/crx/de/")
-        if selectedInstance?.type != AEMInstance.defaultType {
-            url = AEMInstance.getUrl(instance)
-            url.append("/crxde")
-        }
+        let url = AEMInstance.getUrlWithContextPath(instance) + "/crx/de/"
         
         // enable davex
-        if selectedInstance?.type == AEMInstance.defaultType {
-            AemActions.enableDavex(selectedInstance!)
-        }
+        AemActions.enableDavex(instance)
         
         if let openUrl = URL(string: url){
             NSWorkspace.shared.open(openUrl)
@@ -339,8 +303,7 @@ class ViewController: NSViewController, InstanceMenuDelegate {
     }
     
     func openFelixConsoleFunc(_ instance: AEMInstance){
-        var url = AEMInstance.getUrlWithContextPath(instance)
-        url.append("/system/console")
+        let url = AEMInstance.getUrlWithContextPath(instance) + "/system/console"
         if let openUrl = URL(string: url){
             NSWorkspace.shared.open(openUrl)
         }
@@ -362,12 +325,10 @@ class ViewController: NSViewController, InstanceMenuDelegate {
     }
     
     func openLogFile(_ instance:AEMInstance, log: String){
-        var url = AEMInstance.getLogBaseFolder(instance)
-        url.append(log)
+        let url = AEMInstance.getLogBaseFolder(instance).appendingPathComponent(log)
         
-        let fileManager = FileManager.default
-        if fileManager.fileExists(atPath: url){
-            NSWorkspace.shared.openFile(url)
+        if FileManager.default.fileExists(atPath: url.path){
+            NSWorkspace.shared.open(url)
         }
     }
     
