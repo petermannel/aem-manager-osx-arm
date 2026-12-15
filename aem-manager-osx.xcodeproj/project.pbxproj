@@ -9,41 +9,39 @@
 /* Begin PBXBuildFile section */
 		B15575BB21AD4631006922A4 /* InstanceMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = B15575BA21AD4631006922A4 /* InstanceMenu.swift */; };
 		B199A3D721AC4811007F5789 /* StatusBarItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = B199A3D621AC4811007F5789 /* StatusBarItem.swift */; };
-		B1F862C421AD497C00F9011D /* InstancesTableView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1F862C321AD497C00F9011D /* InstancesTableView.swift */; };
 		B1F862C821AD5C4400F9011D /* InstanceIcons.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1F862C721AD5C4400F9011D /* InstanceIcons.swift */; };
 		D013D88E1C09CC8700D6954D /* AEMInstance.swift in Sources */ = {isa = PBXBuildFile; fileRef = D013D88D1C09CC8700D6954D /* AEMInstance.swift */; };
-		D013D8911C0A27E700D6954D /* AemInstanceController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D013D8901C0A27E700D6954D /* AemInstanceController.swift */; };
 		D01734611C28297500312204 /* AemActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = D01734601C28297500312204 /* AemActions.swift */; };
 		D01734631C28298300312204 /* BundleStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = D01734621C28298300312204 /* BundleStatus.swift */; };
 		D05D61FE1C0CD6420034E8B6 /* RunMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = D05D61FD1C0CD6420034E8B6 /* RunMode.swift */; };
 		D05E6F691C08D1E40090EC54 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = D05E6F681C08D1E40090EC54 /* AppDelegate.swift */; };
-		D05E6F6B1C08D1E40090EC54 /* ViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D05E6F6A1C08D1E40090EC54 /* ViewController.swift */; };
 		D05E6F6D1C08D1E40090EC54 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D05E6F6C1C08D1E40090EC54 /* Assets.xcassets */; };
 		D05E6F701C08D1E40090EC54 /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = D05E6F6E1C08D1E40090EC54 /* Main.storyboard */; };
 		ADFD03E93DF437EC9C86B365 /* InstanceDraft.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6EBCD61DAE2CE942A570845 /* InstanceDraft.swift */; };
 		089348CB2D666F3519ADA6C3 /* InstanceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E272741A98D968E73CAA87F3 /* InstanceStore.swift */; };
 		401585F8A4C4E0C8263EF2DD /* InstanceEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC3A8E5D59CEA267422F9961 /* InstanceEditorView.swift */; };
+		BC5B51528A2F7B10893C8845 /* InstanceListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F2BF3A8301DAD796F3E3A80 /* InstanceListView.swift */; };
+		B34CFD641DC9510A5425F380 /* AppController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30A66EE2C9A8638C2B73F8E /* AppController.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		B15575BA21AD4631006922A4 /* InstanceMenu.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = InstanceMenu.swift; sourceTree = "<group>"; };
 		B199A3D621AC4811007F5789 /* StatusBarItem.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = StatusBarItem.swift; sourceTree = "<group>"; };
-		B1F862C321AD497C00F9011D /* InstancesTableView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstancesTableView.swift; sourceTree = "<group>"; };
 		B1F862C721AD5C4400F9011D /* InstanceIcons.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = InstanceIcons.swift; sourceTree = "<group>"; };
 		D013D88D1C09CC8700D6954D /* AEMInstance.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AEMInstance.swift; sourceTree = "<group>"; };
-		D013D8901C0A27E700D6954D /* AemInstanceController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AemInstanceController.swift; sourceTree = "<group>"; };
 		D01734601C28297500312204 /* AemActions.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AemActions.swift; sourceTree = "<group>"; };
 		D01734621C28298300312204 /* BundleStatus.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = BundleStatus.swift; sourceTree = "<group>"; };
 		D05D61FD1C0CD6420034E8B6 /* RunMode.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = RunMode.swift; sourceTree = "<group>"; };
 		D05E6F651C08D1E40090EC54 /* aem-manager-osx.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "aem-manager-osx.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		D05E6F681C08D1E40090EC54 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
-		D05E6F6A1C08D1E40090EC54 /* ViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewController.swift; sourceTree = "<group>"; };
 		D05E6F6C1C08D1E40090EC54 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		D05E6F6F1C08D1E40090EC54 /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/Main.storyboard; sourceTree = "<group>"; };
 		D05E6F711C08D1E40090EC54 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		D6EBCD61DAE2CE942A570845 /* InstanceDraft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstanceDraft.swift; sourceTree = "<group>"; };
 		E272741A98D968E73CAA87F3 /* InstanceStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstanceStore.swift; sourceTree = "<group>"; };
 		CC3A8E5D59CEA267422F9961 /* InstanceEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstanceEditorView.swift; sourceTree = "<group>"; };
+		0F2BF3A8301DAD796F3E3A80 /* InstanceListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstanceListView.swift; sourceTree = "<group>"; };
+		A30A66EE2C9A8638C2B73F8E /* AppController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppController.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -70,7 +68,6 @@
 		D013D88F1C0A27A900D6954D /* gui */ = {
 			isa = PBXGroup;
 			children = (
-				D013D8901C0A27E700D6954D /* AemInstanceController.swift */,
 			);
 			name = gui;
 			sourceTree = "<group>";
@@ -94,20 +91,20 @@
 		D05E6F671C08D1E40090EC54 /* aem-manager-osx */ = {
 			isa = PBXGroup;
 			children = (
+				A30A66EE2C9A8638C2B73F8E /* AppController.swift */,
+				0F2BF3A8301DAD796F3E3A80 /* InstanceListView.swift */,
 				CC3A8E5D59CEA267422F9961 /* InstanceEditorView.swift */,
 				E272741A98D968E73CAA87F3 /* InstanceStore.swift */,
 				D6EBCD61DAE2CE942A570845 /* InstanceDraft.swift */,
 				D013D88F1C0A27A900D6954D /* gui */,
 				D013D88C1C09CC4100D6954D /* model */,
 				D05E6F681C08D1E40090EC54 /* AppDelegate.swift */,
-				D05E6F6A1C08D1E40090EC54 /* ViewController.swift */,
 				D01734601C28297500312204 /* AemActions.swift */,
 				D05E6F6C1C08D1E40090EC54 /* Assets.xcassets */,
 				D05E6F6E1C08D1E40090EC54 /* Main.storyboard */,
 				B199A3D621AC4811007F5789 /* StatusBarItem.swift */,
 				B15575BA21AD4631006922A4 /* InstanceMenu.swift */,
 				D05E6F711C08D1E40090EC54 /* Info.plist */,
-				B1F862C321AD497C00F9011D /* InstancesTableView.swift */,
 				B1F862C721AD5C4400F9011D /* InstanceIcons.swift */,
 			);
 			path = "aem-manager-osx";
@@ -184,16 +181,15 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B34CFD641DC9510A5425F380 /* AppController.swift in Sources */,
+				BC5B51528A2F7B10893C8845 /* InstanceListView.swift in Sources */,
 				401585F8A4C4E0C8263EF2DD /* InstanceEditorView.swift in Sources */,
 				089348CB2D666F3519ADA6C3 /* InstanceStore.swift in Sources */,
 				ADFD03E93DF437EC9C86B365 /* InstanceDraft.swift in Sources */,
-				D05E6F6B1C08D1E40090EC54 /* ViewController.swift in Sources */,
 				D01734611C28297500312204 /* AemActions.swift in Sources */,
-				B1F862C421AD497C00F9011D /* InstancesTableView.swift in Sources */,
 				B1F862C821AD5C4400F9011D /* InstanceIcons.swift in Sources */,
 				D05E6F691C08D1E40090EC54 /* AppDelegate.swift in Sources */,
 				D01734631C28298300312204 /* BundleStatus.swift in Sources */,
-				D013D8911C0A27E700D6954D /* AemInstanceController.swift in Sources */,
 				D05D61FE1C0CD6420034E8B6 /* RunMode.swift in Sources */,
 				B199A3D721AC4811007F5789 /* StatusBarItem.swift in Sources */,
 				D013D88E1C09CC8700D6954D /* AEMInstance.swift in Sources */,
