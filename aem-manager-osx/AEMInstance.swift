@@ -68,7 +68,7 @@ final class AEMInstance: NSObject, NSSecureCoding {
 
     @MainActor @discardableResult
     static func save(_ instances: [AEMInstance]) -> Bool {
-        guard let url = storageURL() else { return false }
+        guard let url = defaultStorageURL else { return false }
         return save(instances, to: url)
     }
 
@@ -90,7 +90,7 @@ final class AEMInstance: NSObject, NSSecureCoding {
 
     @MainActor
     static func loadAEMInstances() -> [AEMInstance] {
-        guard let url = storageURL() else { return [] }
+        guard let url = defaultStorageURL else { return [] }
         return loadAEMInstances(from: url)
     }
 
@@ -235,7 +235,8 @@ final class AEMInstance: NSObject, NSSecureCoding {
         coder.encode(icon, forKey: "icon")
     }
 
-    fileprivate static func storageURL() -> URL? {
+    /// Where the instances are stored: ~/Documents/.aeminstances.bin
+    static var defaultStorageURL: URL? {
         return FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?
             .appendingPathComponent(".aeminstances.bin")
     }
