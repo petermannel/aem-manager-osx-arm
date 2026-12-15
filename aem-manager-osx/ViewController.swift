@@ -27,6 +27,7 @@ class ViewController: NSViewController, InstanceMenuDelegate {
     
     override func viewDidAppear() {
         super.viewDidAppear()
+        reportUnreadableInstanceFile()
         checkVersion()
         
         if timer == nil {
@@ -46,6 +47,21 @@ class ViewController: NSViewController, InstanceMenuDelegate {
     func refreshStatus(){
         table.reloadData()
         statusBarItems.forEach { $0.updateStatus() }
+    }
+    
+    /// Tells the user once that the instance file could not be read and where the original is kept.
+    func reportUnreadableInstanceFile() {
+        guard let backup = AEMInstance.unreadableFileBackup else { return }
+        AEMInstance.unreadableFileBackup = nil
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Saved instances could not be read"
+        alert.informativeText = "The instance file was kept as \(backup.path). The instance list starts empty."
+        if let window = view.window {
+            alert.beginSheetModal(for: window)
+        } else {
+            alert.runModal()
+        }
     }
     
     @IBAction func checkVersionUpdate(_ sender: NSMenuItem){

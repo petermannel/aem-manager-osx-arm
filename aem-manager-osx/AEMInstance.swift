@@ -61,29 +61,63 @@ final class AEMInstance: NSObject, NSSecureCoding {
 
     // MARK: persistence
 
-    @discardableResult
+    /// Set when the instance file could not be read and was moved aside; the UI reports it once.
+    @MainActor static var unreadableFileBackup: URL?
+    /// A file that could not be read and also not be moved aside: never overwrite it.
+    @MainActor private static var protectedFile: URL?
+
+    @MainActor @discardableResult
     static func save(_ instances: [AEMInstance]) -> Bool {
         guard let url = storageURL() else { return false }
+        return save(instances, to: url)
+    }
+
+    @MainActor @discardableResult
+    static func save(_ instances: [AEMInstance], to url: URL) -> Bool {
+        if url == protectedFile {
+            os_log("Not saving: the unreadable instance file could not be backed up", type: .error)
+            return false
+        }
         do {
             let data = try NSKeyedArchiver.archivedData(withRootObject: instances, requiringSecureCoding: true)
             try data.write(to: url, options: .atomic)
             return true
         } catch {
-            os_log("Can not save instances: %@", type: .error, error.localizedDescription)
+            os_log("Can not save instances: %{public}@", type: .error, error.localizedDescription)
             return false
         }
     }
 
+    @MainActor
     static func loadAEMInstances() -> [AEMInstance] {
-        guard let url = storageURL(), let data = try? Data(contentsOf: url) else {
-            return []
-        }
+        guard let url = storageURL() else { return [] }
+        return loadAEMInstances(from: url)
+    }
+
+    /// Loads the instances. If the file exists but cannot be read or decoded, it is moved aside
+    /// (so the next save cannot overwrite the user's instances) and `unreadableFileBackup` is set.
+    @MainActor
+    static func loadAEMInstances(from url: URL) -> [AEMInstance] {
+        guard FileManager.default.fileExists(atPath: url.path) else { return [] }
         do {
-            let decoded = try NSKeyedUnarchiver.unarchivedObject(
-                ofClasses: [NSArray.self, AEMInstance.self], from: data)
-            return decoded as? [AEMInstance] ?? []
+            let data = try Data(contentsOf: url)
+            let decoded = try NSKeyedUnarchiver.unarchivedObject(ofClasses: [NSArray.self, AEMInstance.self], from: data)
+            guard let instances = decoded as? [AEMInstance] else {
+                throw CocoaError(.coderReadCorrupt)
+            }
+            return instances
         } catch {
-            os_log("Can not load instances: %@", type: .error, error.localizedDescription)
+            os_log("Can not load instances: %{public}@", type: .error, error.localizedDescription)
+            let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
+            let backup = url.deletingLastPathComponent()
+                .appendingPathComponent(url.lastPathComponent + ".unreadable-" + stamp)
+            do {
+                try FileManager.default.moveItem(at: url, to: backup)
+                unreadableFileBackup = backup
+            } catch {
+                os_log("Can not move unreadable instance file aside: %{public}@", type: .error, error.localizedDescription)
+                protectedFile = url
+            }
             return []
         }
     }

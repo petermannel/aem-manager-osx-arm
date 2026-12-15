@@ -15,8 +15,24 @@ import os.log
 @MainActor
 enum AemActions {
 
-    /// Path of the JProfiler agent on macOS (universal binary, works on Apple Silicon).
-    static let jProfilerAgentPath = "/Applications/JProfiler.app/Contents/Resources/app/bin/macos/libjprofilerti.dylib"
+    /// Candidate locations of the JProfiler agent on macOS. JProfiler ships it as
+    /// `libjprofilerti.jnilib` (a universal binary); `.dylib` is accepted as well.
+    static var jProfilerAgentCandidates = [
+        "/Applications/JProfiler.app/Contents/Resources/app/bin/macos/libjprofilerti.jnilib",
+        "/Applications/JProfiler.app/Contents/Resources/app/bin/macos/libjprofilerti.dylib",
+    ]
+
+    /// The first JProfiler agent that exists, or the default `.jnilib` path if none is found.
+    static var jProfilerAgentPath: String {
+        if let found = jProfilerAgentCandidates.first(where: { FileManager.default.fileExists(atPath: $0) }) {
+            return found
+        }
+        os_log("JProfiler agent not found, using default path", type: .error)
+        return jProfilerAgentCandidates[0]
+    }
+
+    /// Time a JVM started by this app may take to exit after a stop request before it is terminated.
+    static var stopTimeout: TimeInterval = 120
 
     /// Quickstart processes started by this app, keyed by instance id (main-actor isolated).
     private static var processes = [String: Process]()
@@ -73,7 +89,7 @@ enum AemActions {
         }
         if instance.customJVMArgsActive {
             // Process does not use a shell, so every argument must be passed separately
-            javaArgs += instance.customJVMArgs.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+            javaArgs += splitArguments(instance.customJVMArgs)
         }
 
         javaArgs.append("-DhideConfigWizard=true")
@@ -92,7 +108,47 @@ enum AemActions {
         javaArgs.append(instance.path)
 
         let args = javaArgs + jarArgs
-        os_log("Command Line Arguments: %{public}@", type: .info, args.joined(separator: " "))
+        // The admin password is masked; custom JVM args may hold secrets too, so the line is private.
+        let loggable = args.map { $0.hasPrefix("-Dadmin.password=") ? "-Dadmin.password=***" : $0 }
+        os_log("Command Line Arguments: %{private}@", type: .info, loggable.joined(separator: " "))
+        return args
+    }
+
+    /// Splits a command line like a POSIX shell does: whitespace separates arguments,
+    /// single and double quotes group text (and are removed), a backslash escapes the next
+    /// character (inside double quotes only `"` and `\`, inside single quotes nothing).
+    nonisolated static func splitArguments(_ line: String) -> [String] {
+        var args = [String]()
+        var current = ""
+        var inArgument = false
+        var quote: Character? = nil
+        var escaped = false
+
+        for c in line {
+            if escaped {
+                // inside double quotes a backslash only escapes " and \ (POSIX)
+                if quote == "\"" && c != "\"" && c != "\\" { current.append("\\") }
+                current.append(c); escaped = false; inArgument = true
+            } else if let q = quote {
+                if c == q {
+                    quote = nil
+                } else if c == "\\" && q == "\"" {
+                    escaped = true
+                } else {
+                    current.append(c)
+                }
+            } else if c == "\\" {
+                escaped = true; inArgument = true
+            } else if c == "\"" || c == "'" {
+                quote = c; inArgument = true
+            } else if c.isWhitespace {
+                if inArgument { args.append(current); current = ""; inArgument = false }
+            } else {
+                current.append(c); inArgument = true
+            }
+        }
+        if escaped { current.append("\\") }
+        if inArgument { args.append(current) }
         return args
     }
 
@@ -129,7 +185,13 @@ enum AemActions {
 
         task.terminationHandler = { process in
             let code = process.terminationStatus
+            let exited = ObjectIdentifier(process)
             Task { @MainActor in
+                // The instance may have been started again meanwhile: only clear our own entry.
+                guard let current = processes[id], ObjectIdentifier(current) == exited else {
+                    os_log("Old JVM of instance %{public}@ exited with status %d", type: .info, name, code)
+                    return
+                }
                 let expected = stopRequested.remove(id) != nil
                 os_log("Instance %{public}@ exited with status %d", type: (code == 0 || expected) ? .info : .error, name, code)
                 processes[id] = nil
@@ -205,31 +267,47 @@ enum AemActions {
         guard var request = authorizedRequest(stopUrl, instance) else { return }
         request.httpMethod = "POST"
 
-        if isProcessRunning(instance) {
-            stopRequested.insert(instance.id)
+        let id = instance.id
+        let name = instance.name
+        // The JVM this stop is meant for (nil if the instance was not started by this app)
+        let target = processes[id].flatMap { $0.isRunning ? ObjectIdentifier($0) : nil }
+        if target != nil {
+            stopRequested.insert(id)
             instance.status = .starting_Stopping
         } else {
             instance.status = .notActive
         }
-        let id = instance.id
+
+        /// Sends SIGTERM to the JVM if it is still the one this stop was meant for.
+        /// SIGTERM runs the JVM shutdown hooks, so the repository is closed cleanly.
+        func terminateIfStillRunning(_ reason: StaticString) {
+            guard let target, let process = processes[id], ObjectIdentifier(process) == target,
+                  process.isRunning else { return }
+            os_log(reason, type: .info, name)
+            process.terminate()
+        }
+
         Task {
-            var stopped = false
+            var accepted = false
             do {
                 let (_, response) = try await URLSession.shared.data(for: request)
                 let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-                stopped = (200..<400).contains(code)
-                if !stopped {
+                // Redirects are followed, so e.g. a login page would end in 200 as well;
+                // the timeout below covers a stop that was answered but not carried out.
+                accepted = (200..<300).contains(code)
+                if !accepted {
                     os_log("Stop request answered with HTTP %d", type: .error, code)
                 }
             } catch {
                 os_log("Can not stop instance: %{public}@", type: .error, error.localizedDescription)
             }
-            // AEM did not accept the stop (e.g. still booting): terminate our own JVM instead.
-            // SIGTERM runs the JVM shutdown hooks, so the repository is closed cleanly.
-            if !stopped, let process = processes[id], process.isRunning {
-                os_log("Terminating JVM of instance %{public}@", type: .info, instance.name)
-                process.terminate()
+            if !accepted {
+                // AEM did not accept the stop (e.g. still booting): terminate our own JVM instead.
+                terminateIfStillRunning("Stop not accepted, terminating JVM of instance %{public}@")
+                return
             }
+            try? await Task.sleep(nanoseconds: UInt64(stopTimeout * 1_000_000_000))
+            terminateIfStillRunning("JVM of instance %{public}@ did not exit after stop, terminating it")
         }
     }
 
@@ -252,9 +330,9 @@ enum AemActions {
         }
     }
 
-    /// Queries the Felix console and maps the result to a status. Runs off the main actor.
-    @concurrent
-    private static func bundleStatus(for request: URLRequest) async -> BundleStatus {
+    /// Queries the Felix console and maps the result to a status. The network wait does not
+    /// block the main actor. (No `@concurrent`, which would require Swift 6.2 / Xcode 26.)
+    nonisolated private static func bundleStatus(for request: URLRequest) async -> BundleStatus {
         guard let (data, response) = try? await URLSession.shared.data(for: request),
               (response as? HTTPURLResponse)?.statusCode == 200,
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
