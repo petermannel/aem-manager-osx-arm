@@ -357,5 +357,7 @@ do {
     check(false, "section 8 threw", "\(error)")
 }
 
+runDraftTests()
+
 print("\nRESULT: \(passed) passed, \(failed) failed")
 exit(failed == 0 ? 0 : 1)

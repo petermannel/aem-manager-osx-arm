@@ -9,7 +9,7 @@ APP="$ROOT/aem-manager-osx"
 H="$ROOT/Tests/harness"
 
 # App sources the harness compiles in addition to the core files.
-HARNESS_APP_SOURCES=()
+HARNESS_APP_SOURCES=(InstanceDraft.swift)
 
 WORK="$(cd "$(mktemp -d -t aem-manager-tests)" && pwd -P)"
 MOCK_PID=""
@@ -40,6 +40,7 @@ swiftc -swift-version 6 -module-name aem_manager_osx "${SOURCES[@]}" "$H"/*.swif
 PORT="$(python3 -I -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
 python3 -I "$H/mock_aem.py" "$PORT" "$WORK/requests.log" >/dev/null 2>&1 &
 MOCK_PID=$!
+disown "$MOCK_PID"
 for _ in $(seq 50); do
     curl -s -o /dev/null "http://127.0.0.1:$PORT/__set?noop=1" && break
     sleep 0.1
