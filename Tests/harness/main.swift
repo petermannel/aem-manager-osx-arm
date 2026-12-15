@@ -360,6 +360,7 @@ do {
 runDraftTests()
 await runStoreTests()
 runIconTests()
+runOpenTargetTests()
 
 print("\nRESULT: \(passed) passed, \(failed) failed")
 exit(failed == 0 ? 0 : 1)

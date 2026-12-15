@@ -22,6 +22,8 @@ final class AppController: NSObject, ObservableObject, InstanceMenuDelegate {
     private var statusItems = [String: StatusBarItem]()
     private var subscriptions = Set<AnyCancellable>()
     private var timer: Timer?
+    /// A menu toolbar item has no action, so toolbar validation skips it; enabled by hand.
+    private weak var openToolbarItem: NSMenuToolbarItem?
 
     init(store: InstanceStore) {
         self.store = store
@@ -51,7 +53,13 @@ final class AppController: NSObject, ObservableObject, InstanceMenuDelegate {
             selectedID = nil
         }
         syncStatusItems()
+        refreshToolbar()
+    }
+
+    /// Enables the toolbar items for the current selection and status.
+    func refreshToolbar() {
         mainWindow?.toolbar?.validateVisibleItems()
+        openToolbarItem?.isEnabled = selectedInstance != nil
     }
 
     private func syncStatusItems() {
@@ -267,7 +275,7 @@ private struct MainContent: View {
                          selection: $controller.selectedID,
                          actions: controller.listActions)
             .onChange(of: controller.selectedID) { _ in
-                NSApp.mainWindow?.toolbar?.validateVisibleItems()
+                controller.refreshToolbar()
             }
     }
 }
@@ -328,6 +336,9 @@ extension AppController: NSToolbarDelegate, NSToolbarItemValidation {
             }
             item.menu = menu
             item.target = self
+            item.autovalidates = false
+            item.isEnabled = selectedInstance != nil
+            openToolbarItem = item
             return item
         default: return nil
         }

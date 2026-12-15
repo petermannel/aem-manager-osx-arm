@@ -9,7 +9,7 @@ APP="$ROOT/aem-manager-osx"
 H="$ROOT/Tests/harness"
 
 # App sources the harness compiles in addition to the core files.
-HARNESS_APP_SOURCES=(InstanceDraft.swift InstanceStore.swift InstanceIcons.swift InstanceMenu.swift StatusBarItem.swift)
+HARNESS_APP_SOURCES=(InstanceDraft.swift InstanceStore.swift InstanceIcons.swift InstanceMenu.swift StatusBarItem.swift InstanceListView.swift)
 
 WORK="$(cd "$(mktemp -d -t aem-manager-tests)" && pwd -P)"
 MOCK_PID=""

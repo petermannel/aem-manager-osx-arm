@@ -59,3 +59,9 @@ import AppKit
     d = StatusItemSync.diff(current: ["b"], wanted: [b, a])
     check(d.add == ["a"] && d.remove.isEmpty, "sync: only the missing one is added")
 }
+
+@MainActor func runOpenTargetTests() {
+    section("List: context menu titles")
+    check(OpenTarget.finder.menuTitle == "Show in Finder", "Finder entry reads 'Show in Finder'", OpenTarget.finder.menuTitle)
+    check(OpenTarget.crx.menuTitle == "Open CRX" && OpenTarget.errorLog.menuTitle == "Open Error Log", "other entries start with 'Open'")
+}

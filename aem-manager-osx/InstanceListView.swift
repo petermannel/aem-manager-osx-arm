@@ -22,6 +22,11 @@ enum OpenTarget: CaseIterable {
         case .requestLog: return "Request Log"
         }
     }
+
+    /// Title in the context menu: "Open …", except for the Finder entry.
+    var menuTitle: String {
+        self == .finder ? title : "Open \(title)"
+    }
 }
 
 /// What the list can ask the app to do. Actions that concern one instance get its id.
@@ -82,7 +87,7 @@ struct InstanceListView: View {
             .disabled(!InstanceMenu.canStop(instance.status))
         Divider()
         ForEach(OpenTarget.allCases, id: \.self) { target in
-            Button("Open \(target.title)") { actions.open(target, id) }
+            Button(target.menuTitle) { actions.open(target, id) }
         }
     }
 
