@@ -22,6 +22,7 @@
 		401585F8A4C4E0C8263EF2DD /* InstanceEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC3A8E5D59CEA267422F9961 /* InstanceEditorView.swift */; };
 		BC5B51528A2F7B10893C8845 /* InstanceListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F2BF3A8301DAD796F3E3A80 /* InstanceListView.swift */; };
 		B34CFD641DC9510A5425F380 /* AppController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30A66EE2C9A8638C2B73F8E /* AppController.swift */; };
+		E7E45B086CF5823B0331D9CB /* VersionCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17FC55409863AB503A979948 /* VersionCheck.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -42,6 +43,7 @@
 		CC3A8E5D59CEA267422F9961 /* InstanceEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstanceEditorView.swift; sourceTree = "<group>"; };
 		0F2BF3A8301DAD796F3E3A80 /* InstanceListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstanceListView.swift; sourceTree = "<group>"; };
 		A30A66EE2C9A8638C2B73F8E /* AppController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppController.swift; sourceTree = "<group>"; };
+		17FC55409863AB503A979948 /* VersionCheck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VersionCheck.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -91,6 +93,7 @@
 		D05E6F671C08D1E40090EC54 /* aem-manager-osx */ = {
 			isa = PBXGroup;
 			children = (
+				17FC55409863AB503A979948 /* VersionCheck.swift */,
 				A30A66EE2C9A8638C2B73F8E /* AppController.swift */,
 				0F2BF3A8301DAD796F3E3A80 /* InstanceListView.swift */,
 				CC3A8E5D59CEA267422F9961 /* InstanceEditorView.swift */,
@@ -181,6 +184,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				E7E45B086CF5823B0331D9CB /* VersionCheck.swift in Sources */,
 				B34CFD641DC9510A5425F380 /* AppController.swift in Sources */,
 				BC5B51528A2F7B10893C8845 /* InstanceListView.swift in Sources */,
 				401585F8A4C4E0C8263EF2DD /* InstanceEditorView.swift in Sources */,

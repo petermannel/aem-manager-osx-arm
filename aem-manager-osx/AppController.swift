@@ -166,19 +166,22 @@ final class AppController: NSObject, ObservableObject, InstanceMenuDelegate {
 
     func checkForNewVersion(userInitiated: Bool) {
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
-        let url = URL(string: "https://api.github.com/repos/wcm-io-devops/aem-manager-osx/releases/latest")!
         Task { [weak self] in
-            guard let (data, _) = try? await URLSession.shared.data(from: url),
-                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  var tagName = json["tag_name"] as? String else {
+            guard let (data, _) = try? await URLSession.shared.data(from: VersionCheck.tagsURL),
+                  let tags = VersionCheck.tagNames(fromJSON: data) else {
                 os_log("Can not fetch latest version", type: .error)
                 if userInitiated { self?.showAlert("Could not check for a new version", "GitHub could not be reached.") }
                 return
             }
-            if tagName.hasPrefix("v") { tagName.removeFirst() }
-            if version.versionToInt().lexicographicallyPrecedes(tagName.versionToInt()) {
-                self?.showAlert("A new version is available",
-                                "Version \(tagName) is available on GitHub (you have \(version)).")
+            if let latest = VersionCheck.latestVersion(inTags: tags), VersionCheck.isNewer(latest, than: version) {
+                let alert = NSAlert()
+                alert.messageText = "A new version is available"
+                alert.informativeText = "Version \(latest) is available on GitHub (you have \(version))."
+                alert.addButton(withTitle: "Open Releases Page")
+                alert.addButton(withTitle: "Later")
+                if alert.runModal() == .alertFirstButtonReturn {
+                    NSWorkspace.shared.open(VersionCheck.releasesPage)
+                }
             } else if userInitiated {
                 self?.showAlert("AEM Manager is up to date", "Version \(version) is the latest version.")
             }
@@ -381,11 +384,5 @@ extension AppController: NSToolbarDelegate, NSToolbarItemValidation {
         guard let title = sender.representedObject as? String,
               let target = OpenTarget.allCases.first(where: { $0.title == title }) else { return }
         open(target, selectedInstance)
-    }
-}
-
-extension String {
-    func versionToInt() -> [Int] {
-        return self.components(separatedBy: ".").map { Int($0) ?? 0 }
     }
 }

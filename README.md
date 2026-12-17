@@ -16,7 +16,7 @@ The AEM manager is a MacOS Sierra application that allows to manage local AEM in
 Installation
 ------------
 
-* Download the latest release from the [Releases](https://github.com/wcm-io-devops/aem-manager-osx/releases) section.
+* Download the latest release from the [Releases](https://github.com/petermannel/aem-manager-osx-arm/releases) section.
 * Install DMG File to your Applications Folder. The DMG File is not signed, so enable GateKeeper for App-Download from anywhere in your security settings.
 
 *  In case  of Problems  especially  with MacOS  Versions  <  10.12  installing  Release  Versions <  0.1.6 may help.
