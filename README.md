@@ -75,14 +75,17 @@ Requirements
 Installation
 ------------
 
-1. Download the latest version from the [Releases](https://github.com/petermannel/aem-manager-osx-arm/releases) page.
-2. Move **AEM Manager** to your Applications folder.
+1. Download `AEM-Manager-<version>.dmg` from the [Releases](https://github.com/petermannel/aem-manager-osx-arm/releases) page and open it.
+2. Drag **AEM Manager** onto the **Applications** folder in the window that opens.
 3. The app is not signed by an identified developer. On first start macOS blocks it: open
    **System Settings → Privacy & Security** and click **Open Anyway** next to the AEM Manager
    message.
 
+<img src="images/dmg-window.png" width="560" alt="Installer window: drag AEM Manager to Applications">
+
 Upgrading from 0.1.x: your instances are kept. AEM Manager reads the existing instance file and
-converts it on the next save.
+converts it on the next save. Older versions were installed as `aem-manager-osx`; delete that app
+from your Applications folder after installing the new one.
 
 
 Where your instances are stored
@@ -102,6 +105,20 @@ You need Xcode with the macOS SDK; the project uses Swift 6 and targets macOS 12
 ```bash
 xcodebuild -project aem-manager-osx.xcodeproj -scheme aem-manager-osx -configuration Release build
 ```
+
+### Installer (DMG)
+
+`scripts/make-dmg.sh` builds the Release app and packs it into `build/AEM-Manager-<version>.dmg`,
+with a background and a link to the Applications folder. The version comes from `Info.plist`.
+It needs [create-dmg](https://github.com/create-dmg/create-dmg) (`brew install create-dmg`) and
+arranges the window through the Finder, so run it in a logged-in session.
+
+```bash
+scripts/make-dmg.sh
+```
+
+The app icon and the DMG background are drawn by `scripts/artwork/make-artwork.swift`. After
+changing it, run `swift scripts/artwork/make-artwork.swift .` to update the images.
 
 ### Tests
 
